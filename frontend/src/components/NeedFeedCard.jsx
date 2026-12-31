@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../contexts/AuthContext.jsx";
 import { apiDelete, apiPost } from "../lib/apiClient.js";
 
 function relativeTime(value) {
@@ -11,11 +10,9 @@ function relativeTime(value) {
 }
 
 export default function NeedFeedCard({ need, onChanged, compact = false }) {
-  const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const solved = need.is_solved || need.status === "confirmed";
-  const owner = user && (user.id === need.created_by || user.role === "admin");
+  const solved = need.is_solved || need.status === "resolved";
   const place = [need.upazila, need.district].filter(Boolean).join(", ");
   const name = need.created_by_name || "Community member";
   const initials = name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -27,13 +24,6 @@ export default function NeedFeedCard({ need, onChanged, compact = false }) {
       else await apiPost(`/needs/${need.id}/interest/`, { state });
       await onChanged?.();
     } catch (err) { setError(err.message); }
-    finally { setBusy(false); }
-  }
-
-  async function markSolved() {
-    setBusy(true); setError("");
-    try { await apiPost(`/needs/${need.id}/resolve/`, {}); await onChanged?.(); }
-    catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
 
@@ -55,7 +45,6 @@ export default function NeedFeedCard({ need, onChanged, compact = false }) {
       <button className={`post-action${need.my_interest_state === "going" ? " action-active" : ""}`} disabled={busy || solved} onClick={() => setInterest("going")}>↗ {need.my_interest_state === "going" ? "I'm going" : "I can help"}</button>
       <button className={`post-action${need.my_interest_state === "helped" ? " action-active" : ""}`} disabled={busy || solved} onClick={() => setInterest("helped")}>✓ I helped</button>
       <Link className="post-action" to={`/needs/${need.id}`}>◌ Discuss</Link>
-      {owner && !solved && <button className="post-action solve-action" disabled={busy} onClick={markSolved}>✓ Mark solved</button>}
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}
   </article>;

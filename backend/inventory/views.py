@@ -1,6 +1,7 @@
 from rest_framework import permissions, viewsets
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
+from django.db.models import Q
 
 from .models import StockItem
 from .serializers import StockItemSerializer
@@ -29,6 +30,8 @@ class StockItemViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        if not self.request.user.is_staff:
+            queryset = queryset.filter(Q(organization__profile__is_verified=True) | Q(organization=self.request.user))
         for field in ("category", "district"):
             value = self.request.query_params.get(field)
             if value:
@@ -44,4 +47,6 @@ class StockItemViewSet(viewsets.ModelViewSet):
     def perform_destroy(self, instance):
         if instance.reserved_quantity:
             raise ValidationError("This stock has reserved units and cannot be deleted yet.")
+        if instance.deliveries.exists():
+            raise ValidationError("This stock is part of a relief operation history and cannot be deleted.")
         instance.delete()

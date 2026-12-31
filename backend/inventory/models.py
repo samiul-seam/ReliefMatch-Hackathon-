@@ -7,6 +7,7 @@ class StockItem(models.Model):
         WATER = "water", "Water"
         MEDICINE = "medicine", "Medicine / health"
         SHELTER = "shelter", "Shelter"
+        RESCUE = "rescue", "Rescue"
         CLOTHING = "clothing", "Clothing"
         OTHER = "other", "Other"
 

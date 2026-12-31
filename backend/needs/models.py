@@ -8,6 +8,7 @@ class Need(models.Model):
         WATER = "water", "Water"
         MEDICINE = "medicine", "Medicine / health"
         SHELTER = "shelter", "Shelter"
+        RESCUE = "rescue", "Rescue"
         CLOTHING = "clothing", "Clothing"
         OTHER = "other", "Other"
 
@@ -18,10 +19,12 @@ class Need(models.Model):
         CRITICAL = "critical", "Critical"
 
     class Status(models.TextChoices):
-        REQUESTED = "requested", "Requested"
-        MATCHED = "matched", "Matched"
-        DELIVERED = "delivered", "Delivered"
-        CONFIRMED = "confirmed", "Confirmed"
+        PENDING = "pending", "Pending"
+        VERIFIED = "verified", "Verified"
+        ASSIGNED = "assigned", "Assigned"
+        IN_PROGRESS = "in_progress", "In progress"
+        RESOLVED = "resolved", "Resolved"
+        REJECTED = "rejected", "Rejected"
 
     title = models.CharField(max_length=160)
     description = models.TextField(blank=True)
@@ -36,7 +39,7 @@ class Need(models.Model):
     upazila = models.CharField(max_length=100, blank=True)
     latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.REQUESTED, db_index=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING, db_index=True)
     resolved_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="needs", on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)

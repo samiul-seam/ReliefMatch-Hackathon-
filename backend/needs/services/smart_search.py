@@ -8,6 +8,7 @@ from needs.models import Need
 
 SEARCH_FIELDS = ("title", "description", "source_text", "location_name", "district", "upazila", "category", "unit")
 CATEGORY_WORDS = {
+    "rescue": ("rescue", "রেসকিউ", "উদ্ধার"),
     "food": ("food", "খাবার", "খাদ্য", "চাল", "ডাল", "রান্না"),
     "water": ("water", "পানি", "জল", "বিশুদ্ধ পানি"),
     "medicine": ("medicine", "medical", "health", "ওষুধ", "চিকিৎসা", "স্বাস্থ্য"),
@@ -39,7 +40,7 @@ def _gemini_intent(query):
         "type": "OBJECT",
         "properties": {
             "keywords": {"type": "ARRAY", "items": {"type": "STRING"}},
-            "category": {"type": "STRING", "enum": ["", "food", "water", "medicine", "shelter", "clothing", "other"]},
+            "category": {"type": "STRING", "enum": ["", "food", "water", "medicine", "shelter", "rescue", "clothing", "other"]},
             "district": {"type": "STRING"},
             "urgency": {"type": "STRING", "enum": ["", "low", "normal", "high", "critical"]},
             "quantity": {"type": "INTEGER"},
@@ -48,7 +49,7 @@ def _gemini_intent(query):
     }
     prompt = (
         "Parse this community relief search into JSON filters. Preserve Bangla place and item names. "
-        "Do not invent a district. Use only one category from food, water, medicine, shelter, clothing, other, or empty. "
+        "Do not invent a district. Use only one category from food, water, medicine, shelter, rescue, clothing, other, or empty. "
         "Keywords should be short searchable item/place phrases. Use quantity 0 when absent. Search text: " + query
     )
     response = client.models.generate_content(
