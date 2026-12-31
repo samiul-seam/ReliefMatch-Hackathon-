@@ -62,6 +62,10 @@ Security-relevant request, verification, reservation, and operation state change
 
 Request statuses are `pending`, `verified`, `assigned`, `in_progress`, `resolved`, and `rejected`. Only administrators can verify or reject reports. Matching requires the same category and unit and only uses verified NGO stock. Allocation reserves stock in a database transaction. Completing an operation deducts the reserved quantity from inventory; a request is resolved when completed deliveries cover its requested quantity. Submitting a request does not guarantee immediate rescue.
 
+## Labeled demo data
+
+`python manage.py seed_demo_data --password "<demo-only-password>" --dry-run` previews a repeatable, transaction-rolled-back demo seed. Remove `--dry-run` to create or refresh the sample accounts and records. Every sample is labeled `DEMO`, uses `.test` email addresses, and spans roughly the last month. This command does not delete non-demo data. Use the same password argument for the demo accounts; never reuse it for real users.
+
 Precise request coordinates are returned to the owner and administrators before verification. The map shows only verified requests and rounds shared coordinates to roughly kilometre precision. An NGO or volunteer receives a request's precise coordinates only after joining its operation. NGO inventory listings shown to other users come from verified organizations. Volunteer profile fields are returned only to the account owner and administrators; task viewers see a volunteer name only where the assignment is available to them.
 
 ## API overview
