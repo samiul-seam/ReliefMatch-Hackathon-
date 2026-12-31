@@ -41,6 +41,7 @@ Backend settings are read from `backend/.env` and the file is ignored by Git. Ke
 - `LOG_LEVEL`: backend console log level, default `INFO`.
 - `ALLOWED_HOSTS`: comma-separated Django host names.
 - `CORS_ALLOWED_ORIGINS`: comma-separated trusted browser origins.
+- `DATABASE_URL`: optional PostgreSQL URL from Neon. When non-empty, Django uses PostgreSQL with SSL; when empty, local development falls back to SQLite. Keep the URL private in `backend/.env` and never commit it. A pooled Neon connection URL is recommended for the app server.
 - `MAP_TILE_URL`, `MAP_ATTRIBUTION`, `MAP_PUBLIC_LINK`: public map display settings. Keep OpenStreetMap attribution visible and follow its tile policy.
 - `AI_API_KEY_1` through `AI_API_KEY_5`: configure two to five non-empty keys for rotation. Keys are only read by Django. If no numbered keys are configured, the prior single `GEMINI_API_KEY` setting remains supported for backward compatibility. One numbered key by itself is treated as incomplete rotation configuration and uses local/manual fallback.
 - `AI_MAX_ATTEMPTS`, `AI_KEY_COOLDOWN_SECONDS`, `AI_RETRY_BASE_SECONDS`, `AI_RETRY_MAX_SECONDS`: bounded retry, per-key cooldown, and capped exponential backoff controls.
@@ -49,6 +50,7 @@ Backend settings are read from `backend/.env` and the file is ignored by Git. Ke
 - `VITE_API_BASE_URL`: frontend API base URL, configured in `frontend/.env.local`.
 
 The app uses Django's local-memory cache by default for reverse geocoding and throttling. For multiple production workers, configure a shared cache backend and production database separately.
+After pasting a PostgreSQL URL into `backend/.env`, run `python manage.py migrate` from `backend/` to create the tables in that database.
 Security-relevant request, verification, reservation, and operation state changes are logged without request text or contact details. Configure `LOG_LEVEL` for the backend console logger and connect it to deployment monitoring.
 
 ## Roles and workflows
