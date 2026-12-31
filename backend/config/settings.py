@@ -1,7 +1,9 @@
 """Development settings for ReliefMatch."""
 import os
+import warnings
 from pathlib import Path
 from dotenv import load_dotenv
+from api.services.gemini_rotation import read_configured_keys
 
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
@@ -118,6 +120,15 @@ MAP_ATTRIBUTION = os.getenv("MAP_ATTRIBUTION", "© OpenStreetMap contributors")
 MAP_PUBLIC_LINK = os.getenv("MAP_PUBLIC_LINK", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+_NUMBERED_AI_KEYS = [os.getenv(f"AI_API_KEY_{index}", "").strip() for index in range(1, 6)]
+_NUMBERED_AI_KEYS = [key for key in _NUMBERED_AI_KEYS if key]
+if len(_NUMBERED_AI_KEYS) == 1:
+    warnings.warn("Configure at least two AI_API_KEY_n values for rotation; Gemini will use manual/local fallback.", RuntimeWarning)
+AI_API_KEYS = read_configured_keys(os.environ)
+AI_MAX_ATTEMPTS = min(5, max(1, int(os.getenv("AI_MAX_ATTEMPTS", "5"))))
+AI_KEY_COOLDOWN_SECONDS = max(0.0, float(os.getenv("AI_KEY_COOLDOWN_SECONDS", "60")))
+AI_RETRY_BASE_SECONDS = max(0.0, float(os.getenv("AI_RETRY_BASE_SECONDS", "0.25")))
+AI_RETRY_MAX_SECONDS = max(AI_RETRY_BASE_SECONDS, float(os.getenv("AI_RETRY_MAX_SECONDS", "2")))
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 

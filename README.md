@@ -42,7 +42,9 @@ Backend settings are read from `backend/.env` and the file is ignored by Git. Ke
 - `ALLOWED_HOSTS`: comma-separated Django host names.
 - `CORS_ALLOWED_ORIGINS`: comma-separated trusted browser origins.
 - `MAP_TILE_URL`, `MAP_ATTRIBUTION`, `MAP_PUBLIC_LINK`: public map display settings. Keep OpenStreetMap attribution visible and follow its tile policy.
-- `GEMINI_API_KEY`: optional server-side key. The assistant uses Gemini only to extract search intent; database results and response facts are assembled by the backend. Without the key, local Bengali/English keyword parsing is used.
+- `AI_API_KEY_1` through `AI_API_KEY_5`: configure two to five non-empty keys for rotation. Keys are only read by Django. If no numbered keys are configured, the prior single `GEMINI_API_KEY` setting remains supported for backward compatibility. One numbered key by itself is treated as incomplete rotation configuration and uses local/manual fallback.
+- `AI_MAX_ATTEMPTS`, `AI_KEY_COOLDOWN_SECONDS`, `AI_RETRY_BASE_SECONDS`, `AI_RETRY_MAX_SECONDS`: bounded retry, per-key cooldown, and capped exponential backoff controls.
+- `GEMINI_API_KEY`: legacy single-key compatibility setting. The assistant uses Gemini only to extract search intent; database results and response facts are assembled by the backend. Without usable keys, local Bengali/English parsing is used.
 - `GEMINI_MODEL`: server-side model name, default `gemini-3.8-flash`.
 - `VITE_API_BASE_URL`: frontend API base URL, configured in `frontend/.env.local`.
 
@@ -99,7 +101,7 @@ The tests cover community registration and authentication, request submission an
 
 ## Operational notes and limits
 
-- Gemini is optional. If it is unavailable or returns invalid intent, the assistant falls back to local parsing. All listed availability is still selected from current database records.
+- Gemini is optional. The backend rotates among configured keys after rate limits, temporary provider failures, or rejected credentials. Failed keys cool down, attempts and backoff are bounded, and logs include key slot numbers but never secret values. If every key is unavailable or cooldown-blocked, search falls back to local parsing. All listed availability is still selected from current database records.
 - The app currently uses SQLite by default. Evaluate a managed database, shared cache, backups, and monitoring before production use.
 - Notifications are polling-based and may arrive up to 20 seconds after a change.
 - OSM/Nominatim availability and usage policies apply; geocoding can fail, and users may correct location labels manually.

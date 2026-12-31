@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from api.services.gemini_rotation import generate_content
 
 
 class HealthViewSet(viewsets.ViewSet):
@@ -123,12 +124,11 @@ class ReliefAssistantView(APIView):
         language = "bn" if re.search(r"[\u0980-\u09FF]", message) else "en"
         intent = {"category": "", "district": "", "keywords": []}
         mode = "local"
-        if settings.GEMINI_API_KEY:
+        if settings.AI_API_KEYS:
             try:
-                from google import genai
                 from google.genai import types
                 schema = {"type": "OBJECT", "properties": {"category": {"type": "STRING", "enum": ["", "food", "water", "medicine", "shelter", "rescue", "clothing", "other"]}, "district": {"type": "STRING"}, "keywords": {"type": "ARRAY", "items": {"type": "STRING"}}}, "required": ["category", "district", "keywords"]}
-                response = genai.Client(api_key=settings.GEMINI_API_KEY).models.generate_content(
+                response = generate_content(
                     model=settings.GEMINI_MODEL,
                     contents="Extract only the need category, district and short search terms explicitly present in this Bengali or English relief question. Never invent a place or category. Question: " + message,
                     config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema, temperature=0),

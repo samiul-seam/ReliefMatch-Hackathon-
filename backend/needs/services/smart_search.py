@@ -5,6 +5,7 @@ from django.conf import settings
 from django.db.models import Q
 
 from needs.models import Need
+from api.services.gemini_rotation import generate_content
 
 SEARCH_FIELDS = ("title", "description", "source_text", "location_name", "district", "upazila", "category", "unit")
 CATEGORY_WORDS = {
@@ -32,10 +33,8 @@ def _local_intent(query):
 
 
 def _gemini_intent(query):
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
     schema = {
         "type": "OBJECT",
         "properties": {
@@ -52,7 +51,7 @@ def _gemini_intent(query):
         "Do not invent a district. Use only one category from food, water, medicine, shelter, rescue, clothing, other, or empty. "
         "Keywords should be short searchable item/place phrases. Use quantity 0 when absent. Search text: " + query
     )
-    response = client.models.generate_content(
+    response = generate_content(
         model=settings.GEMINI_MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema, temperature=0),
@@ -67,7 +66,7 @@ def search_needs(query):
 
     mode = "local"
     intent = _local_intent(query)
-    if settings.GEMINI_API_KEY:
+    if settings.AI_API_KEYS:
         try:
             intent = _gemini_intent(query)
             mode = "gemini"
