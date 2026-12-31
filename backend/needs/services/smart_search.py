@@ -5,9 +5,11 @@ from django.conf import settings
 from django.db.models import Q
 
 from needs.models import Need
+from api.services.gemini_rotation import generate_content
 
 SEARCH_FIELDS = ("title", "description", "source_text", "location_name", "district", "upazila", "category", "unit")
 CATEGORY_WORDS = {
+    "rescue": ("rescue", "রেসকিউ", "উদ্ধার"),
     "food": ("food", "খাবার", "খাদ্য", "চাল", "ডাল", "রান্না"),
     "water": ("water", "পানি", "জল", "বিশুদ্ধ পানি"),
     "medicine": ("medicine", "medical", "health", "ওষুধ", "চিকিৎসা", "স্বাস্থ্য"),
@@ -31,15 +33,13 @@ def _local_intent(query):
 
 
 def _gemini_intent(query):
-    from google import genai
     from google.genai import types
 
-    client = genai.Client(api_key=settings.GEMINI_API_KEY)
     schema = {
         "type": "OBJECT",
         "properties": {
             "keywords": {"type": "ARRAY", "items": {"type": "STRING"}},
-            "category": {"type": "STRING", "enum": ["", "food", "water", "medicine", "shelter", "clothing", "other"]},
+            "category": {"type": "STRING", "enum": ["", "food", "water", "medicine", "shelter", "rescue", "clothing", "other"]},
             "district": {"type": "STRING"},
             "urgency": {"type": "STRING", "enum": ["", "low", "normal", "high", "critical"]},
             "quantity": {"type": "INTEGER"},
@@ -48,10 +48,10 @@ def _gemini_intent(query):
     }
     prompt = (
         "Parse this community relief search into JSON filters. Preserve Bangla place and item names. "
-        "Do not invent a district. Use only one category from food, water, medicine, shelter, clothing, other, or empty. "
+        "Do not invent a district. Use only one category from food, water, medicine, shelter, rescue, clothing, other, or empty. "
         "Keywords should be short searchable item/place phrases. Use quantity 0 when absent. Search text: " + query
     )
-    response = client.models.generate_content(
+    response = generate_content(
         model=settings.GEMINI_MODEL,
         contents=prompt,
         config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=schema, temperature=0),
@@ -66,7 +66,7 @@ def search_needs(query):
 
     mode = "local"
     intent = _local_intent(query)
-    if settings.GEMINI_API_KEY:
+    if settings.AI_API_KEYS:
         try:
             intent = _gemini_intent(query)
             mode = "gemini"

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { apiGet, apiPost, clearTokens, saveTokens } from "../lib/apiClient.js";
+import { apiGet, apiPatch, apiPost, clearTokens, saveTokens } from "../lib/apiClient.js";
 
 const AuthContext = createContext(null);
 
@@ -35,13 +35,19 @@ export function AuthProvider({ children }) {
     return apiPost("/auth/register/", values, { auth: false });
   }
 
+  async function updateProfile(values) {
+    const account = await apiPatch("/accounts/profile/", values);
+    setUser(account);
+    return account;
+  }
+
   function logout() {
     clearTokens();
     setUser(null);
     setStatus("signed-out");
   }
 
-  const value = useMemo(() => ({ user, status, login, register, logout }), [user, status]);
+  const value = useMemo(() => ({ user, status, login, register, updateProfile, logout }), [user, status]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

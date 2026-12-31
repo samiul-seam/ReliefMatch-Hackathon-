@@ -11,10 +11,13 @@ class AccountSerializer(serializers.ModelSerializer):
     organization_name = serializers.SerializerMethodField()
     phone = serializers.SerializerMethodField()
     is_verified = serializers.SerializerMethodField()
+    skills = serializers.SerializerMethodField()
+    preferred_areas = serializers.SerializerMethodField()
+    availability = serializers.SerializerMethodField()
 
     class Meta:
         model = User
-        fields = ("id", "username", "email", "first_name", "last_name", "role", "organization_name", "phone", "is_verified", "is_active", "date_joined")
+        fields = ("id", "username", "email", "first_name", "last_name", "role", "organization_name", "phone", "skills", "preferred_areas", "availability", "is_verified", "is_active", "date_joined")
         read_only_fields = fields
 
     def get_profile(self, obj):
@@ -36,15 +39,30 @@ class AccountSerializer(serializers.ModelSerializer):
         profile = self.get_profile(obj)
         return profile.is_verified if profile else False
 
+    def get_skills(self, obj):
+        profile = self.get_profile(obj)
+        return profile.skills if profile else ""
+
+    def get_preferred_areas(self, obj):
+        profile = self.get_profile(obj)
+        return profile.preferred_areas if profile else ""
+
+    def get_availability(self, obj):
+        profile = self.get_profile(obj)
+        return profile.availability if profile else "unavailable"
+
 
 class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
     last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
-    role = serializers.ChoiceField(choices=(AccountProfile.Role.VOLUNTEER, AccountProfile.Role.NGO), default=AccountProfile.Role.VOLUNTEER)
+    role = serializers.ChoiceField(choices=(AccountProfile.Role.USER, AccountProfile.Role.VOLUNTEER, AccountProfile.Role.NGO), default=AccountProfile.Role.USER)
     organization_name = serializers.CharField(max_length=160, required=False, allow_blank=True)
     phone = serializers.CharField(max_length=32, required=False, allow_blank=True)
+    skills = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    preferred_areas = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    availability = serializers.ChoiceField(choices=("available", "limited", "unavailable"), required=False, default="available")
 
     def validate_email(self, value):
         value = value.strip().lower()
@@ -64,10 +82,13 @@ class RegisterSerializer(serializers.Serializer):
         role = validated_data.pop("role")
         organization_name = validated_data.pop("organization_name", "")
         phone = validated_data.pop("phone", "")
+        skills = validated_data.pop("skills", "")
+        preferred_areas = validated_data.pop("preferred_areas", "")
+        availability = validated_data.pop("availability", "available")
         email = validated_data["email"]
         user = User.objects.create_user(username=email, email=email, password=password, **{
             "first_name": validated_data.get("first_name", ""),
             "last_name": validated_data.get("last_name", ""),
         })
-        AccountProfile.objects.create(user=user, role=role, organization_name=organization_name, phone=phone)
+        AccountProfile.objects.create(user=user, role=role, organization_name=organization_name, phone=phone, skills=skills, preferred_areas=preferred_areas, availability=availability)
         return user

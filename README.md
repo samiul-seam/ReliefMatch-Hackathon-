@@ -1,14 +1,14 @@
 # ReliefMatch
 
-ReliefMatch connects community need posts with NGO relief stock. Feed and Map are the top-level workspace views; the profile menu opens Needs, Stock, and Matches. The interactive map clusters needs and help centres, while explainable match suggestions compare eligible stock against each need.
+ReliefMatch is a Django and React platform for community emergency requests, verified NGO inventory, explainable matching, volunteer operations, notifications, and a location-aware coordination map. It uses the existing SQLite architecture by default and does not seed fake production records.
 
-## Run locally on Windows PowerShell
+## Local setup
 
-### Backend
+### Backend (Windows PowerShell)
 
 ```powershell
-cd F:\Coding\Hackathon\ReliefMatch\backend
-py -3.11 -m venv .venv
+cd backend
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item .env.example .env
@@ -17,89 +17,92 @@ python manage.py createsuperuser
 python manage.py runserver
 ```
 
-Backend runs at `http://127.0.0.1:8000`. The REST API root is `/api/`; its health endpoint is `/api/health/`.
+The API is available at `http://127.0.0.1:8000/api/`. Django admin is at `/admin/`.
 
 ### Frontend
 
-Open another PowerShell terminal:
+In another terminal:
 
 ```powershell
-cd F:\Coding\Hackathon\ReliefMatch\frontend
+cd frontend
 npm install
 Copy-Item .env.example .env.local
 npm run dev
 ```
 
-Open the local Vite URL, normally `http://localhost:5173`.
+Vite normally serves the app at `http://localhost:5173`. `VITE_API_BASE_URL` defaults to `http://127.0.0.1:8000/api`.
 
-## Account setup and NGO verification
+## Environment configuration
 
-Users can create Volunteer or NGO accounts from `/register`. Sign in at `/login` with the registered email and password. Admin accounts are created with `createsuperuser`; the Django admin is at `/admin/`. Admins can review an NGO profile and mark `is_verified` before the NGO can add or edit stock.
+Backend settings are read from `backend/.env` and the file is ignored by Git. Keep credentials out of source control.
 
-Account API:
+- `SECRET_KEY`: required when `DEBUG=False`; the development fallback is not suitable for deployment.
+- `DEBUG`: use `False` in a production deployment.
+- `LOG_LEVEL`: backend console log level, default `INFO`.
+- `ALLOWED_HOSTS`: comma-separated Django host names.
+- `CORS_ALLOWED_ORIGINS`: comma-separated trusted browser origins.
+- `MAP_TILE_URL`, `MAP_ATTRIBUTION`, `MAP_PUBLIC_LINK`: public map display settings. Keep OpenStreetMap attribution visible and follow its tile policy.
+- `AI_API_KEY_1` through `AI_API_KEY_5`: configure two to five non-empty keys for rotation. Keys are only read by Django. If no numbered keys are configured, the prior single `GEMINI_API_KEY` setting remains supported for backward compatibility. One numbered key by itself is treated as incomplete rotation configuration and uses local/manual fallback.
+- `AI_MAX_ATTEMPTS`, `AI_KEY_COOLDOWN_SECONDS`, `AI_RETRY_BASE_SECONDS`, `AI_RETRY_MAX_SECONDS`: bounded retry, per-key cooldown, and capped exponential backoff controls.
+- `GEMINI_API_KEY`: legacy single-key compatibility setting. The assistant uses Gemini only to extract search intent; database results and response facts are assembled by the backend. Without usable keys, local Bengali/English parsing is used.
+- `GEMINI_MODEL`: server-side model name, default `gemini-3.8-flash`.
+- `VITE_API_BASE_URL`: frontend API base URL, configured in `frontend/.env.local`.
 
-| Method and path | Access | Purpose |
-| --- | --- | --- |
-| `POST /api/auth/register/` | Public | Create a Volunteer or NGO account |
-| `POST /api/auth/token/` | Public | Obtain JWT access and refresh tokens; username is the account email |
-| `POST /api/auth/token/refresh/` | Public | Refresh an access token |
-| `GET /api/accounts/me/` | Signed in | View the current account |
-| `GET /api/accounts/` | Admin | List accounts |
-| `DELETE /api/accounts/{id}/` | Account owner or admin | Delete an account with no protected relief records |
+The app uses Django's local-memory cache by default for reverse geocoding and throttling. For multiple production workers, configure a shared cache backend and production database separately.
+Security-relevant request, verification, reservation, and operation state changes are logged without request text or contact details. Configure `LOG_LEVEL` for the backend console logger and connect it to deployment monitoring.
 
-Account deletion returns `409 Conflict` when needs or stock still reference that account. This protects relief records from being orphaned.
+## Roles and workflows
 
-## Needs and stock APIs
+- **Community member:** register, submit an emergency request with category, urgency, quantity, affected people, and location details; track request status and receive updates. Sharing precise coordinates is optional and requires an explicit checkbox in the form.
+- **Volunteer:** maintain skills, preferred areas, and availability; accept available tasks; update task progress and report completion.
+- **NGO:** register for administrator verification, maintain inventory once verified, review explainable matches, accept or decline stock matches, and track operations.
+- **Administrator:** review or reject pending reports, verify NGOs, assign volunteers, view all operations, and manage accounts.
 
-- `/api/needs/`: authenticated users can read. Volunteers and admins can create; the owner or an admin can update or delete. Includes separate `quantity` (relief amount) and `people_affected` (people at risk) fields. Supports `category`, `status`, `urgency`, and `district` query filters, plus text search. Categories include food, water, medicine/health, shelter, clothing, and other. Create responses include possible same-category, same-district title matches as duplicate hints; users still need to review them.
-- `/api/needs/{id}/interest/`: POST with `{"state":"interested"}` or `{"state":"going"}`; DELETE removes the current user's response. `/api/needs/{id}/interests/` lists people and states.
-- `/dashboard` is the community feed. `/activity` lists the signed-in user's Interested, Going, and Helped responses with the latest response time.
-- `/api/needs/{id}/comments/`: GET or POST with `{"body":"..."}`. `/api/needs/{id}/media/` accepts multipart image uploads up to 8 MB. The owner or an admin can POST `/api/needs/{id}/resolve/` to confirm a need as solved.
-- `/api/needs/smart-search/?q=...`: Gemini query parsing when `GEMINI_API_KEY` is configured, with Bangla/English local parsing fallback.
-- `/api/stock/`: signed-in users can read listed stock. Verified NGO accounts and admins can create, update, or delete. Fields include category, quantity, unit, expiry, location, and coordinates. `available_quantity` is quantity minus reserved quantity; quantity cannot be lowered below reserved stock.
-- `/api/matches/?need_id={id}`: returns read-only, explainable suggestions from verified NGO stock. Current score weights quantity coverage (35%), distance (30%), urgency (20%), and expiry (15%). Expired or unavailable stock is omitted. Suggestions do not reserve stock or accept a handoff.
-- `/api/config/map/`: returns the configured tile URL, attribution, and optional public map link from `backend/.env`.
-- `/api/config/reverse-geocode/?lat={lat}&lon={lon}`: resolves a selected map pin into a place, district, and upazila using OpenStreetMap Nominatim. Results are cached and requests are rate limited; place names can still be corrected in the form.
-- `/api/health/`: public API status.
+Request statuses are `pending`, `verified`, `assigned`, `in_progress`, `resolved`, and `rejected`. Only administrators can verify or reject reports. Matching requires the same category and unit and only uses verified NGO stock. Allocation reserves stock in a database transaction. Completing an operation deducts the reserved quantity from inventory; a request is resolved when completed deliveries cover its requested quantity. Submitting a request does not guarantee immediate rescue.
 
-Delivery routes remain placeholders. Split allocation, stock reservation, accepting a match, and receiver confirmation are not implemented yet.
+Precise request coordinates are returned to the owner and administrators before verification. The map shows only verified requests and rounds shared coordinates to roughly kilometre precision. An NGO or volunteer receives a request's precise coordinates only after joining its operation. NGO inventory listings shown to other users come from verified organizations. Volunteer profile fields are returned only to the account owner and administrators; task viewers see a volunteer name only where the assignment is available to them.
 
-## Project layout
+## API overview
 
-```text
-backend/
-  api/          API root, health, map configuration, and route registration
-  accounts/     registration, JWT account endpoints, role profile, admin review
-  needs/        need model, CRUD API, filters, duplicate hints
-  inventory/    stock model, CRUD API, availability and expiry fields
-  matching/     explainable, read-only donor suggestions
-  deliveries/   reserved for handoff and receiver confirmation
-  config/       Django settings and project URLs
-frontend/src/
-  app/          route definitions
-  components/   layout, shared UI, tables, status components
-  contexts/     authentication state
-  hooks/        reusable API health and resource hooks
-  lib/          shared API client and JWT refresh handling
-  pages/        landing, login, registration, dashboard, needs, stock, matches, map, activity, docs
+All routes below are prefixed with `/api/`. JWT access tokens are supplied as `Authorization: Bearer <token>`.
+
+| Route | Purpose |
+| --- | --- |
+| `POST /auth/register/`, `POST /auth/token/`, `POST /auth/token/refresh/` | Registration and JWT authentication |
+| `GET /accounts/me/`, `PATCH /accounts/profile/` | Read account and update volunteer profile fields |
+| `POST /needs/`, `GET /needs/` | Submit and list emergency reports |
+| `POST /needs/{id}/verify/`, `POST /needs/{id}/reject/` | Admin report review |
+| `GET /matches/?need_id={id}`, `POST /matches/{stock_id}/accept/` | Explainable match suggestions and NGO stock reservation |
+| `GET /deliveries/`, `POST /deliveries/{id}/accept/` | View eligible operations and accept an available volunteer task |
+| `POST /deliveries/{id}/assign-volunteer/`, `POST /deliveries/{id}/status/` | Admin assignment and authorized task progress updates |
+| `GET /notifications/`, `POST /notifications/{id}/read/`, `POST /notifications/read-all/` | Per-account notification history and read state |
+| `GET /analytics/summary/` | Database-backed platform and regional totals |
+| `POST /assistant/` | Bengali/English assistant grounded in verified requests and eligible stock |
+| `GET /config/map/`, `GET /config/reverse-geocode/` | Leaflet settings and OpenStreetMap Nominatim lookup |
+| `GET /health/` | API health check |
+
+Notifications use 20-second browser polling. Django Channels is not installed. The matching score is deterministic and explainable; AI does not allocate resources. Matching uses category, available quantity, district/distance, urgency, and expiry. NGO acceptance is required before stock is reserved. Analytics count completed delivery records and available stock records, avoiding a misleading sum across unlike units.
+
+## Migrations, tests, and build
+
+```powershell
+cd backend
+python manage.py migrate
+python manage.py test
+python manage.py makemigrations --check --dry-run
 ```
 
-AI does not need a separate Django app yet. Search intent parsing lives in `needs/services/smart_search.py`; keep need extraction there and scoring/allocation services in `matching`. A separate AI app only becomes useful if provider administration, job history, or independent AI endpoints are needed.
-
-## Environment and map settings
-
-`backend/.env.example` lists the local settings. Copy it to `.env` and paste map settings there:
-
-```dotenv
-MAP_TILE_URL=https://tile.openstreetmap.org/{z}/{x}/{y}.png
-MAP_ATTRIBUTION=© OpenStreetMap contributors
-MAP_PUBLIC_LINK=
-GEMINI_API_KEY=
-GEMINI_MODEL=gemini-3.8-flash
+```powershell
+cd frontend
+npm run build
 ```
 
-The tile URL and attribution are returned by the public map-config endpoint for the browser map. The frontend uses Leaflet for map interactions and OpenStreetMap for the tile layer; keep OSM attribution visible and follow the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/). Reverse geocoding uses Nominatim with app identification, caching, and a request limit; follow the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/). Do not put private credentials in a URL that the frontend will display.
+The tests cover community registration and authentication, request submission and verification permissions, NGO reservation, volunteer assignment acceptance, operation completion, and inventory deduction.
 
-## Third-party and AI disclosure
+## Operational notes and limits
 
-Libraries and services used: Django, Django REST Framework, django-cors-headers, SimpleJWT, python-dotenv, Pillow, Google GenAI SDK, React, React Router, Vite, Leaflet, React Leaflet, React Leaflet Cluster, OpenStreetMap tiles, and Nominatim reverse geocoding. Gemini search is optional and runs only when a server-side key is configured; no key is bundled. Update this README and the public `/docs` page when another library, dataset, AI provider, or simulated feature is added.
+- Gemini is optional. The backend rotates among configured keys after rate limits, temporary provider failures, or rejected credentials. Failed keys cool down, attempts and backoff are bounded, and logs include key slot numbers but never secret values. If every key is unavailable or cooldown-blocked, search falls back to local parsing. All listed availability is still selected from current database records.
+- The app currently uses SQLite by default. Evaluate a managed database, shared cache, backups, and monitoring before production use.
+- Notifications are polling-based and may arrive up to 20 seconds after a change.
+- OSM/Nominatim availability and usage policies apply; geocoding can fail, and users may correct location labels manually.
+- No rescue guarantee, emergency contact directory, disaster-area dataset, testimonials, or fabricated live counts are included.

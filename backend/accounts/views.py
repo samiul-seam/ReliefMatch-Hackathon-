@@ -1,12 +1,30 @@
 from django.contrib.auth.models import User
 from django.db.models.deletion import ProtectedError
-from rest_framework import mixins, status, viewsets
+from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.throttling import ScopedRateThrottle
 
 from .serializers import AccountSerializer, RegisterSerializer
+from .models import AccountProfile
+from deliveries.models import notify
+
+
+class ProfileUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AccountProfile
+        fields = ("phone", "skills", "preferred_areas", "availability", "organization_name")
+
+    def validate(self, attrs):
+        request = self.context.get("request")
+        role = getattr(getattr(request.user, "profile", None), "role", None) if request else None
+        if "organization_name" in attrs and role != AccountProfile.Role.NGO:
+            raise serializers.ValidationError({"organization_name": "Only NGO accounts can update an organization name."})
+        if role == AccountProfile.Role.NGO and "organization_name" in attrs and not attrs["organization_name"].strip():
+            raise serializers.ValidationError({"organization_name": "Organization name cannot be blank."})
+        return attrs
 
 
 class AccountViewSet(viewsets.ViewSet):
@@ -17,7 +35,11 @@ class AccountViewSet(viewsets.ViewSet):
     def list(self, request):
         if not request.user.is_staff:
             return Response({"detail": "Admin access is required."}, status=status.HTTP_403_FORBIDDEN)
-        return Response(AccountSerializer(User.objects.all().order_by("id"), many=True).data)
+        queryset = User.objects.select_related("profile").all().order_by("id")
+        role = request.query_params.get("role")
+        if role in {choice.value for choice in AccountProfile.Role}:
+            queryset = queryset.filter(profile__role=role)
+        return Response(AccountSerializer(queryset, many=True).data)
 
     def retrieve(self, request, pk=None):
         user = request.user if pk == str(request.user.pk) else None
@@ -30,6 +52,26 @@ class AccountViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["get"], url_path="me")
     def me(self, request):
         return Response(AccountSerializer(request.user).data)
+
+    @action(detail=False, methods=["patch"], url_path="profile")
+    def update_profile(self, request):
+        profile, _ = AccountProfile.objects.get_or_create(user=request.user)
+        serializer = ProfileUpdateSerializer(profile, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+        return Response(AccountSerializer(request.user).data)
+
+    @action(detail=True, methods=["post"], url_path="verify-ngo")
+    def verify_ngo(self, request, pk=None):
+        if not request.user.is_staff:
+            return Response({"detail": "Admin access is required."}, status=status.HTTP_403_FORBIDDEN)
+        profile = AccountProfile.objects.filter(user_id=pk, role=AccountProfile.Role.NGO).select_related("user").first()
+        if not profile:
+            return Response({"detail": "NGO account not found."}, status=status.HTTP_404_NOT_FOUND)
+        profile.is_verified = True
+        profile.save(update_fields=("is_verified",))
+        notify(profile.user, "NGO profile verified", "Your organization can now publish and accept relief stock matches.", "account", "/stock")
+        return Response(AccountSerializer(profile.user).data)
 
     def destroy(self, request, pk=None):
         user = User.objects.filter(pk=pk).first()
@@ -46,6 +88,8 @@ class AccountViewSet(viewsets.ViewSet):
 
 class RegisterView(APIView):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "registration"
 
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)

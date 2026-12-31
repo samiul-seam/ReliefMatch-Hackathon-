@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import { useAuth } from "../contexts/AuthContext.jsx";
 
 export default function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ email: "", password: "", first_name: "", last_name: "", role: "volunteer", organization_name: "", phone: "" });
+  const [searchParams] = useSearchParams();
+  const initialRole = ["user", "volunteer", "ngo"].includes(searchParams.get("role")) ? searchParams.get("role") : "user";
+  const [form, setForm] = useState({ email: "", password: "", first_name: "", last_name: "", role: initialRole, organization_name: "", phone: "", skills: "", preferred_areas: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -27,7 +29,7 @@ export default function RegisterPage() {
       <section className="login-card register-card">
         <Brand />
         <h1>Create an account</h1>
-        <p>Volunteer and NGO accounts can register here. Admin accounts are created by the project administrator.</p>
+        <p>Create a community account, join as a volunteer, or register an NGO for administrator review.</p>
         <form onSubmit={submit}>
           <div className="form-grid">
             <div><label className="field-label" htmlFor="first-name">First name</label><input className="text-input" id="first-name" value={form.first_name} onChange={update("first_name")} /></div>
@@ -36,8 +38,9 @@ export default function RegisterPage() {
           <label className="field-label" htmlFor="reg-email">Email</label><input className="text-input" id="reg-email" type="email" value={form.email} onChange={update("email")} required autoComplete="email" />
           <label className="field-label" htmlFor="reg-password">Password</label><input className="text-input" id="reg-password" type="password" value={form.password} onChange={update("password")} required minLength={8} autoComplete="new-password" />
           <label className="field-label" htmlFor="role">Account type</label>
-          <select className="text-input" id="role" value={form.role} onChange={update("role")}><option value="volunteer">Volunteer</option><option value="ngo">NGO</option></select>
+          <select className="text-input" id="role" value={form.role} onChange={update("role")}><option value="user">Community member</option><option value="volunteer">Volunteer</option><option value="ngo">NGO</option></select>
           {form.role === "ngo" && <><label className="field-label" htmlFor="organization">Organization name</label><input className="text-input" id="organization" value={form.organization_name} onChange={update("organization_name")} required /></>}
+          {form.role === "volunteer" && <><label className="field-label" htmlFor="skills">Skills (optional)</label><input className="text-input" id="skills" value={form.skills} onChange={update("skills")} placeholder="First aid, logistics, driving" /><label className="field-label" htmlFor="areas">Preferred working areas</label><input className="text-input" id="areas" value={form.preferred_areas} onChange={update("preferred_areas")} placeholder="Districts or upazilas" /></>}
           <label className="field-label" htmlFor="phone">Phone (optional)</label><input className="text-input" id="phone" value={form.phone} onChange={update("phone")} />
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="button button-primary" type="submit" disabled={busy}>{busy ? "Creating…" : "Create account"}</button>

@@ -1,6 +1,7 @@
 from difflib import SequenceMatcher
 
 from rest_framework import serializers
+from django.db import models
 
 from .models import Need, NeedComment, NeedInterest, NeedMedia
 
@@ -47,7 +48,7 @@ class NeedInterestSerializer(serializers.ModelSerializer):
 
 
 class NeedSerializer(serializers.ModelSerializer):
-    created_by_email = serializers.EmailField(source="created_by.email", read_only=True)
+    created_by_email = serializers.SerializerMethodField()
     created_by_name = serializers.SerializerMethodField()
     duplicate_candidates = serializers.SerializerMethodField()
     media = NeedMediaSerializer(many=True, read_only=True)
@@ -64,8 +65,33 @@ class NeedSerializer(serializers.ModelSerializer):
         fields = "__all__"
         read_only_fields = ("id", "created_by", "created_at", "updated_at", "resolved_at", "status", "duplicate_candidates", "media", "interest_count", "going_count", "helped_count", "comment_count", "my_interest_state", "my_interest_updated_at", "is_solved")
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        may_view_precise_location = bool(
+            request and request.user.is_authenticated and
+            (request.user.is_staff or instance.created_by_id == request.user.id)
+        )
+        if request and request.user.is_authenticated and not may_view_precise_location:
+            may_view_precise_location = instance.deliveries.filter(
+                models.Q(organization_id=request.user.id) | models.Q(assigned_volunteer_id=request.user.id)
+            ).exists()
+        if instance.status != Need.Status.VERIFIED and not may_view_precise_location:
+            data["latitude"] = None
+            data["longitude"] = None
+        elif instance.status == Need.Status.VERIFIED and not may_view_precise_location:
+            data["latitude"] = round(float(instance.latitude), 2) if instance.latitude is not None else None
+            data["longitude"] = round(float(instance.longitude), 2) if instance.longitude is not None else None
+        return data
+
     def get_created_by_name(self, obj):
         return obj.created_by.get_full_name().strip() or obj.created_by.email or obj.created_by.username
+
+    def get_created_by_email(self, obj):
+        request = self.context.get("request")
+        if request and request.user.is_authenticated and (request.user.is_staff or obj.created_by_id == request.user.id):
+            return obj.created_by.email
+        return ""
 
     def get_interest_count(self, obj):
         return obj.interests.count()
@@ -92,14 +118,14 @@ class NeedSerializer(serializers.ModelSerializer):
         return obj.interests.filter(user=request.user).values_list("updated_at", flat=True).first()
 
     def get_is_solved(self, obj):
-        return obj.status == Need.Status.CONFIRMED
+        return obj.status == Need.Status.RESOLVED
 
     def get_duplicate_candidates(self, obj):
         title = " ".join(obj.title.lower().split())
-        if not title or obj.status != Need.Status.REQUESTED:
+        if not title or obj.status != Need.Status.PENDING:
             return []
         possible = []
-        candidates = Need.objects.filter(category=obj.category, district__iexact=obj.district, status=Need.Status.REQUESTED).exclude(pk=obj.pk).only("id", "title", "location_name")[:100]
+        candidates = Need.objects.filter(category=obj.category, district__iexact=obj.district, status=Need.Status.PENDING).exclude(pk=obj.pk).only("id", "title", "location_name")[:100]
         for candidate in candidates:
             ratio = SequenceMatcher(None, title, " ".join(candidate.title.lower().split())).ratio()
             if ratio >= 0.72:

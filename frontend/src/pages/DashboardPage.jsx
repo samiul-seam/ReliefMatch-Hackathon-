@@ -25,7 +25,7 @@ export default function DashboardPage() {
 
   return <div className="feed-page">
     <div className="feed-primary-controls">
-      {user?.role === "volunteer" || user?.role === "admin" ? <NeedComposer onCreated={feed.refresh} /> : <Link className="ngo-create-post" to="/stock"><span>＋</span><span>Add available stock</span></Link>}
+      {user?.role === "volunteer" || user?.role === "user" || user?.role === "admin" ? <NeedComposer onCreated={feed.refresh} /> : <Link className="ngo-create-post" to="/stock"><span>+</span><span>Add available stock</span></Link>}
       <button className={`feed-search-toggle${searchOpen ? " active" : ""}`} type="button" aria-label={searchOpen ? "Close feed search" : "Search feed"} aria-expanded={searchOpen} onClick={() => { setSearchOpen((open) => !open); if (searchOpen) { setSearchText(""); setQuery(""); } }}>⌕</button>
     </div>
     {searchOpen && <form className="feed-search" onSubmit={(event) => { event.preventDefault(); setQuery(searchText.trim()); }}>
