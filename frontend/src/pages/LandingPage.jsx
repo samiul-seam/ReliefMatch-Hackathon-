@@ -1,16 +1,20 @@
 import { Link } from "react-router-dom";
 import Brand from "../components/Brand.jsx";
 import useApiResource from "../hooks/useApiResource.js";
+import { useAuth } from "../contexts/AuthContext.jsx";
 
 const format = (value) => new Intl.NumberFormat().format(value || 0);
 const display = (loading, error, value) => loading ? "..." : error ? "Unavailable" : format(value);
 
 export default function LandingPage() {
+  const { user, status } = useAuth();
   const { data, loading, error } = useApiResource("/analytics/summary/");
+  const profileName = user?.organization_name || user?.first_name || user?.email?.split("@")[0] || "Profile";
+  const initials = profileName.split(/[\s._-]+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase() || "U";
   return <div className="landing">
     <header className="landing-nav">
       <Brand />
-      <nav className="landing-links" aria-label="Public navigation"><Link to="/docs">About</Link><Link to="/assistant">Assistant</Link><Link className="button button-secondary" to="/login">Sign in</Link><Link className="button button-primary" to="/register">Join ReliefMatch</Link></nav>
+      <nav className="landing-links" aria-label="Public navigation"><Link to="/docs">About</Link><Link to="/assistant">Assistant</Link>{status === "loading" ? null : user ? <Link className="profile-avatar" to="/overview" title={profileName} aria-label={`Profile: ${profileName}`}>{initials}</Link> : <><Link className="button button-secondary" to="/login">Sign in</Link><Link className="button button-primary" to="/register">Join ReliefMatch</Link></>}</nav>
     </header>
     <main className="landing-main">
       <section className="landing-hero">
